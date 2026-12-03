@@ -12,9 +12,10 @@ interface KpiCardProps {
   icon?: ReactNode;
   hint?: string;
   valueClassName?: string;
+  neutralDelta?: boolean;
 }
 
-export function KpiCard({ label, value, format = "brl", delta, icon, hint, valueClassName }: KpiCardProps) {
+export function KpiCard({ label, value, format = "brl", delta, icon, hint, valueClassName, neutralDelta = false }: KpiCardProps) {
   const display = format === "brl" && typeof value === "number" ? brl(value) : String(value);
   const showDelta = typeof delta === "number" && isFinite(delta);
   const positive = (delta ?? 0) > 0;
@@ -35,9 +36,9 @@ export function KpiCard({ label, value, format = "brl", delta, icon, hint, value
             <span
               className={cn(
                 "inline-flex items-center gap-1 font-medium",
-                positive && "text-emerald-600",
-                negative && "text-red-600",
-                !positive && !negative && "text-muted-foreground",
+                positive && !neutralDelta && "text-emerald-600",
+                negative && !neutralDelta && "text-red-600",
+                (neutralDelta || (!positive && !negative)) && "text-muted-foreground",
               )}
             >
               {positive ? (

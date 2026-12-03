@@ -8,8 +8,10 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { KpiCard } from "@/components/kpi-card";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { cn } from "@/lib/utils";
 import { brl } from "@/lib/format";
-import { useGerencial, useMesesDisponiveis, type MesResumo } from "@/lib/queries/gerencial";
+import { useGerencial, useMesesDisponiveis, type MesResumo, type CaixaLinha } from "@/lib/queries/gerencial";
 
 export const Route = createFileRoute("/_authenticated/gerencial")({
   head: () => ({
@@ -71,10 +73,10 @@ function GerencialPage() {
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {Array.from({ length: 9 }).map((_, i) => <Skeleton key={i} className="h-28" />)}
         </div>
-      ) : !a || (a.totalVendas === 0 && a.totalCompras === 0 && a.recebido === 0) ? (
+      ) : !a || (a.totalVendas === 0 && a.totalCompras === 0 && a.recebido === 0 && a.caixa.totalSaidas === 0 && a.caixa.naoClassificados === 0) ? (
         <Card><CardContent className="py-12 text-center text-sm text-muted-foreground">Sem dados para este mês.</CardContent></Card>
       ) : (
-        <Conteudo a={a} p={p!} />
+        p ? <Conteudo a={a} p={p} /> : null
       )}
     </div>
   );
@@ -167,6 +169,60 @@ function Conteudo({ a, p }: { a: MesResumo; p: MesResumo }) {
           </CardContent>
         </Card>
       </section>
+      <section className="space-y-3" aria-label="Caixa">
+        <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">Caixa</h2>
+        <div className="grid gap-4 sm:grid-cols-3">
+          <KpiCard label="Entradas" value={a.caixa.totalEntradas} delta={delta(a.caixa.totalEntradas, p.caixa.totalEntradas)} />
+          <KpiCard label="Saídas" value={a.caixa.totalSaidas} delta={delta(a.caixa.totalSaidas, p.caixa.totalSaidas)} neutralDelta />
+          <KpiCard label="Saldo do período" value={a.caixa.saldo} delta={delta(a.caixa.saldo, p.caixa.saldo)}
+            valueClassName={a.caixa.saldo > 0 ? "text-success" : a.caixa.saldo < 0 ? "text-destructive" : "text-muted-foreground"} />
+        </div>
+        <div className="grid items-start gap-4 lg:grid-cols-2">
+          <CaixaTabela titulo="Entradas" linhas={a.caixa.entradas} total={a.caixa.totalEntradas} />
+          <div className="space-y-3">
+            <CaixaTabela titulo="Saídas" linhas={a.caixa.saidas} total={a.caixa.totalSaidas} />
+            {a.caixa.debitosNaoClassificados > 0 ? (
+              <p role="status" className="rounded-md border border-warning/30 bg-warning/10 p-3 text-sm text-warning">
+                Faltam classificar {a.caixa.naoClassificados} lançamentos ({brl(a.caixa.debitosNaoClassificados)} em saídas).
+                {" "}Conciliação do mês pendente — essas saídas já estão incluídas no saldo estimado, mas ainda não têm classificação.
+              </p>
+            ) : null}
+          </div>
+        </div>
+        <p className="text-xs text-muted-foreground">
+          Entradas vêm dos relatórios do ERP (vendas por forma + recebimentos); saídas vêm dos lançamentos do banco e do caixa.
+          {" "}O saldo é uma estimativa gerencial, não o saldo bancário.
+        </p>
+      </section>
     </>
+  );
+}
+
+function CaixaTabela({ titulo, linhas, total }: { titulo: string; linhas: CaixaLinha[]; total: number }) {
+  return (
+    <Card>
+      <CardHeader><CardTitle className="text-base">{titulo}</CardTitle></CardHeader>
+      <CardContent className="px-3 sm:px-6">
+        <Table>
+          <TableHeader><TableRow>
+            <TableHead>Linha</TableHead><TableHead className="text-right">Valor</TableHead><TableHead className="text-right">%</TableHead>
+          </TableRow></TableHeader>
+          <TableBody>
+            {linhas.map((linha) => (
+              <TableRow key={linha.nome} className={cn(linha.valor === 0 && "text-muted-foreground/60",
+                linha.nome === "A classificar" && "bg-warning/10 text-warning")}>
+                <TableCell className="whitespace-normal">{linha.nome}</TableCell>
+                <TableCell className="text-right tabular-nums whitespace-nowrap">{brl(linha.valor)}</TableCell>
+                <TableCell className="text-right tabular-nums">{pctBr(total !== 0 ? linha.valor / total * 100 : 0)}</TableCell>
+              </TableRow>
+            ))}
+            <TableRow className="font-bold">
+              <TableCell>Total</TableCell><TableCell className="text-right tabular-nums whitespace-nowrap">{brl(total)}</TableCell>
+              <TableCell className="text-right tabular-nums">{pctBr(total !== 0 ? 100 : 0)}</TableCell>
+            </TableRow>
+          </TableBody>
+        </Table>
+      </CardContent>
+    </Card>
   );
 }

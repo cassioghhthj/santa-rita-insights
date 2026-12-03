@@ -3,6 +3,89 @@ import { supabase, EMPRESA_ID, supabaseConfigured } from "@/lib/supabase";
 import { fetchAllPages } from "@/lib/queries/paginate";
 import { fetchVendasPrazoAgg, type VendaPrazoAgg } from "@/lib/queries/contas-receber";
 
+export const CAIXA_CODIGOS = [
+  { nome: "Fornecedores (boletos e cheques)", codigos: ["2.17", "2.16", "2.08", "2.01"] },
+  { nome: "Cartão de crédito", codigos: ["2.19"] },
+  { nome: "Impostos", codigos: ["2.06"] },
+  { nome: "Empréstimos e consórcio", codigos: ["2.12", "2.09"] },
+  { nome: "Energia", codigos: ["2.13"] },
+  { nome: "Bônus Credi", codigos: ["2.14"] },
+] as const;
+
+export interface CaixaLancamento {
+  codigo_id: string | null;
+  tipo: string;
+  valor: number | null;
+}
+
+export interface CaixaCodigo {
+  id: string;
+  codigo: string;
+  nome: string;
+  tipo: string;
+  entra_no_dre: boolean;
+}
+
+export interface CaixaLinha { nome: string; valor: number }
+export interface CaixaResumo {
+  entradas: CaixaLinha[];
+  saidas: CaixaLinha[];
+  totalEntradas: number;
+  totalSaidas: number;
+  saldo: number;
+  naoClassificados: number;
+  debitosNaoClassificados: number;
+}
+
+const normalizarForma = (forma: string) => forma.normalize("NFD")
+  .replace(/[\u0300-\u036f]/g, "").trim().replace(/\s+/g, " ").toLowerCase();
+
+/** Only transaction content affects totals; no writes or account/status exclusions. */
+export function calcularCaixa(
+  recebido: number,
+  porForma: { forma: string; total: number }[],
+  lancamentos: CaixaLancamento[],
+  plano: CaixaCodigo[],
+): CaixaResumo {
+  const formas = new Map([['Débito', 0], ['Dinheiro', 0], ['Crédito', 0], ['PIX', 0], ['Outros', 0]]);
+  for (const linha of porForma) {
+    const forma = normalizarForma(linha.forma);
+    if (forma === "a prazo") continue;
+    const nome = forma === "debito" ? "Débito" : forma === "credito" ? "Crédito"
+      : forma === "dinheiro" ? "Dinheiro" : forma === "pix" ? "PIX" : "Outros";
+    formas.set(nome, (formas.get(nome) ?? 0) + linha.total);
+  }
+  const entradas = [{ nome: "Recebimentos de clientes", valor: recebido },
+    ...[...formas].map(([nome, valor]) => ({ nome, valor }))];
+  const grupos = new Map<string, number>([
+    ...CAIXA_CODIGOS.map((grupo): [string, number] => [grupo.nome, 0]),
+    ["Retiradas de lucro", 0], ["Demais", 0], ["A classificar", 0],
+  ]);
+  const codigos = new Map(plano.map((codigo) => [codigo.id, codigo]));
+  let naoClassificados = 0;
+  let debitosNaoClassificados = 0;
+  for (const linha of lancamentos) {
+    const valor = Number(linha.valor ?? 0);
+    if (linha.codigo_id === null) {
+      naoClassificados++;
+      if (linha.tipo === "debito") debitosNaoClassificados += valor;
+      continue;
+    }
+    const codigo = codigos.get(linha.codigo_id);
+    if (!codigo?.entra_no_dre || !["despesa", "retirada_lucros"].includes(codigo.tipo)) continue;
+    const grupo = codigo.tipo === "retirada_lucros" ? "Retiradas de lucro"
+      : CAIXA_CODIGOS.find((g) => g.codigos.some((c) => c === codigo.codigo))?.nome ?? "Demais";
+    const liquido = linha.tipo === "debito" ? valor : linha.tipo === "credito" ? -valor : 0;
+    grupos.set(grupo, (grupos.get(grupo) ?? 0) + liquido);
+  }
+  grupos.set("A classificar", debitosNaoClassificados);
+  const saidas = [...grupos].map(([nome, valor]) => ({ nome, valor }));
+  const totalEntradas = entradas.reduce((total, linha) => total + linha.valor, 0);
+  const totalSaidas = saidas.reduce((total, linha) => total + linha.valor, 0);
+  return { entradas, saidas, totalEntradas, totalSaidas, saldo: totalEntradas - totalSaidas,
+    naoClassificados, debitosNaoClassificados };
+}
+
 export interface MesResumo {
   from: string;
   to: string;
@@ -21,6 +104,7 @@ export interface MesResumo {
   variacaoCarteira: number;
   pctPrazo: number | null;
   diario: { dia: string; prazo: number; recebido: number }[];
+  caixa: CaixaResumo;
 }
 
 export interface GerencialData {
@@ -42,7 +126,7 @@ export function prevMonth(mes: string) {
 
 async function fetchMes(mes: string, prazo: VendaPrazoAgg[]): Promise<MesResumo> {
   const { from, to, days } = monthRange(mes);
-  const [pdv, pag, comp, rec, refRow] = await Promise.all([
+  const [pdv, pag, comp, rec, refRow, lancamentos, plano] = await Promise.all([
     fetchAllPages<{ data: string; total_venda: number | null }>((a, b) =>
       supabase.from("vendas_por_pdv").select("data, total_venda").eq("empresa_id", EMPRESA_ID)
         .gte("data", from).lte("data", to).order("id", { ascending: true }).range(a, b),
@@ -64,6 +148,15 @@ async function fetchMes(mes: string, prazo: VendaPrazoAgg[]): Promise<MesResumo>
     supabase.from("contas_a_receber").select("data_referencia").eq("empresa_id", EMPRESA_ID)
       .gte("data_referencia", from).lte("data_referencia", to)
       .order("data_referencia", { ascending: false }).limit(1).maybeSingle(),
+    fetchAllPages<CaixaLancamento>((a, b) =>
+      supabase.from("lancamentos_financeiros").select("codigo_id, tipo, valor")
+        .eq("empresa_id", EMPRESA_ID).gte("data", from).lte("data", to)
+        .order("id", { ascending: true }).range(a, b),
+    ),
+    fetchAllPages<CaixaCodigo>((a, b) =>
+      supabase.from("plano_contas_financeiro").select("id, codigo, nome, tipo, entra_no_dre")
+        .eq("empresa_id", EMPRESA_ID).order("id", { ascending: true }).range(a, b),
+    ),
   ]);
   if (refRow.error) throw refRow.error;
   const saldoData = (refRow.data?.data_referencia as string | undefined) ?? null;
@@ -121,6 +214,7 @@ async function fetchMes(mes: string, prazo: VendaPrazoAgg[]): Promise<MesResumo>
     variacaoCarteira: vendasPrazo - recebido,
     pctPrazo: totalVendas > 0 ? (vendasPrazo / totalVendas) * 100 : null,
     diario,
+    caixa: calcularCaixa(recebido, porForma, lancamentos, plano),
   };
 }
 
@@ -130,8 +224,9 @@ export function useGerencial(mes: string | null) {
     enabled: supabaseConfigured && Boolean(mes),
     staleTime: 300_000,
     queryFn: async (): Promise<GerencialData> => {
+      if (!mes) throw new Error("Selecione um mês.");
       const prazo = await fetchVendasPrazoAgg();
-      const [atual, anterior] = await Promise.all([fetchMes(mes!, prazo), fetchMes(prevMonth(mes!), prazo)]);
+      const [atual, anterior] = await Promise.all([fetchMes(mes, prazo), fetchMes(prevMonth(mes), prazo)]);
       return { atual, anterior };
     },
   });

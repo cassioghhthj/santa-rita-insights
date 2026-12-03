@@ -8,3 +8,5 @@
 > Commits you push to the connected branch sync back to Lovable and show up in
 > the editor, so keep the branch in a working state.
 <!-- LOVABLE:END -->
+
+- Keep managerial cash aggregation in the pure `calcularCaixa` function with editable code mappings in the query module, so the UI and calculation tests share one implementation.
