@@ -1,6 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import {
+  Bar,
+  BarChart,
+  LabelList,
   CartesianGrid,
   Cell,
   Line,
@@ -50,6 +53,7 @@ import {
   useClienteDetalhe,
   useContasReceberOverview,
   useCarteiraPrazo,
+  useVendasPrazoTodas,
   useClienteTimeline,
   useExtratoClientes,
 
@@ -482,57 +486,7 @@ function ContasReceberPage() {
       </section>
 
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">Evolução do saldo em aberto</CardTitle>
-        </CardHeader>
-        <CardContent className="h-72">
-          {data && data.serieSaldo.length ? (
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={data.serieSaldo} margin={{ left: 8, right: 8, top: 8, bottom: 8 }}>
-                <CartesianGrid strokeDasharray="3 3" className="stroke-border" />
-                <XAxis
-                  dataKey="data"
-                  tickFormatter={formatShortDate}
-                  fontSize={12}
-                  stroke="currentColor"
-                  className="text-muted-foreground"
-                />
-                <YAxis
-                  domain={yDomain(data.serieSaldo.map((p) => p.total))}
-                  tickFormatter={(v) => brl(Number(v)).replace("R$", "").trim()}
-                  fontSize={12}
-                  width={80}
-                  stroke="currentColor"
-                  className="text-muted-foreground"
-                />
-                <Tooltip
-                  formatter={(v: number) => brl(v)}
-                  labelFormatter={(d) =>
-                    new Date(String(d) + "T00:00:00").toLocaleDateString("pt-BR")
-                  }
-                  contentStyle={{ fontSize: 12 }}
-                />
-                <Line
-                  type="monotone"
-                  dataKey="total"
-                  stroke="var(--primary)"
-                  strokeWidth={2}
-                  connectNulls
-                  isAnimationActive={false}
-                  dot={{ r: 3, fill: "var(--primary)", stroke: "var(--primary)" }}
-                  activeDot={{ r: 5 }}
-                />
-
-              </LineChart>
-            </ResponsiveContainer>
-          ) : (
-            <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
-              {isLoading ? "Carregando…" : "Sem snapshots no período."}
-            </div>
-          )}
-        </CardContent>
-      </Card>
+      <EvolucaoVendasPrazo from={effective?.from ?? ""} to={effective?.to ?? ""} />
 
       <Card>
         <CardHeader className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
@@ -937,5 +891,98 @@ function ContasReceberPage() {
         </CardContent>
       </Card>
     </div>
+  );
+}
+
+function EvolucaoVendasPrazo({ from, to }: { from: string; to: string }) {
+  const { data: vendas, isLoading } = useVendasPrazoTodas();
+  const [modo, setModo] = useState<"mensal" | "diario">("mensal");
+
+  const mensal = useMemo(() => {
+    const now = new Date();
+    const keys: string[] = [];
+    for (let i = 11; i >= 0; i--) {
+      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      keys.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`);
+    }
+    const m = new Map(keys.map((k) => [k, 0]));
+    for (const v of vendas ?? []) {
+      const k = v.data_compra?.slice(0, 7);
+      if (k && m.has(k)) m.set(k, (m.get(k) ?? 0) + v.valor_liquido);
+    }
+    return keys.map((k) => {
+      const [y, mm] = k.split("-").map(Number) as [number, number];
+      const label = new Date(y, mm - 1, 1)
+        .toLocaleDateString("pt-BR", { month: "short", year: "2-digit" })
+        .replace(".", "")
+        .replace(" de ", "/");
+      return { mes: k, label, total: m.get(k) ?? 0 };
+    });
+  }, [vendas]);
+
+  const diario = useMemo(() => {
+    if (!from || !to) return [];
+    const m = new Map<string, number>();
+    for (let d = new Date(from + "T00:00:00Z"); d <= new Date(to + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + 1)) {
+      m.set(d.toISOString().slice(0, 10), 0);
+    }
+    for (const v of vendas ?? []) {
+      if (v.data_compra && m.has(v.data_compra)) m.set(v.data_compra, (m.get(v.data_compra) ?? 0) + v.valor_liquido);
+    }
+    return [...m.entries()].map(([data, total]) => ({ data, total }));
+  }, [vendas, from, to]);
+
+  const compact = (v: number) =>
+    new Intl.NumberFormat("pt-BR", { notation: "compact", maximumFractionDigits: 1 }).format(v);
+
+  return (
+    <Card>
+      <CardHeader className="flex flex-row items-center justify-between space-y-0">
+        <CardTitle className="text-base">Evolução das vendas a prazo</CardTitle>
+        <div className="inline-flex rounded-md border bg-card p-0.5">
+          {(["mensal", "diario"] as const).map((k) => (
+            <Button
+              key={k}
+              size="sm"
+              variant="ghost"
+              className={cn(
+                "h-7 rounded-sm px-3 text-xs",
+                modo === k && "bg-primary text-primary-foreground hover:bg-primary/90 hover:text-primary-foreground",
+              )}
+              onClick={() => setModo(k)}
+            >
+              {k === "mensal" ? "Mensal" : "Diário"}
+            </Button>
+          ))}
+        </div>
+      </CardHeader>
+      <CardContent className="h-72">
+        {isLoading ? (
+          <div className="flex h-full items-center justify-center text-sm text-muted-foreground">Carregando…</div>
+        ) : modo === "mensal" ? (
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart data={mensal} margin={{ left: 8, right: 8, top: 20, bottom: 8 }}>
+              <CartesianGrid strokeDasharray="3 3" className="stroke-border" vertical={false} />
+              <XAxis dataKey="label" fontSize={12} stroke="currentColor" className="text-muted-foreground" />
+              <YAxis tickFormatter={(v) => compact(Number(v))} fontSize={12} width={60} stroke="currentColor" className="text-muted-foreground" />
+              <Tooltip formatter={(v: number) => brl(v)} contentStyle={{ fontSize: 12 }} />
+              <Bar dataKey="total" name="Vendido a prazo" fill="var(--primary)" radius={[4, 4, 0, 0]} isAnimationActive={false}>
+                <LabelList dataKey="total" position="top" fontSize={10} className="fill-foreground" formatter={(v: number) => (v ? compact(v) : "")} />
+              </Bar>
+            </BarChart>
+          </ResponsiveContainer>
+        ) : (
+          <ResponsiveContainer width="100%" height="100%">
+            <LineChart data={diario} margin={{ left: 8, right: 8, top: 8, bottom: 8 }}>
+              <CartesianGrid strokeDasharray="3 3" className="stroke-border" />
+              <XAxis dataKey="data" tickFormatter={formatShortDate} fontSize={12} stroke="currentColor" className="text-muted-foreground" />
+              <YAxis tickFormatter={(v) => compact(Number(v))} fontSize={12} width={60} stroke="currentColor" className="text-muted-foreground" />
+              <Tooltip formatter={(v: number) => brl(v)} labelFormatter={(d) => fmtDate(String(d))} contentStyle={{ fontSize: 12 }} />
+              <Line type="monotone" dataKey="total" name="Vendido a prazo" stroke="var(--primary)" strokeWidth={2} dot={false} isAnimationActive={false} />
+            </LineChart>
+          </ResponsiveContainer>
+        )}
+      </CardContent>
+    </Card>
   );
 }

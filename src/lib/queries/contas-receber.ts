@@ -213,7 +213,7 @@ export interface BaixaRow {
   cod_cliente: string | null;
 }
 
-async function fetchVendasPrazoAgg(cod?: string): Promise<VendaPrazoAgg[]> {
+export async function fetchVendasPrazoAgg(cod?: string): Promise<VendaPrazoAgg[]> {
   const rows = await fetchAllPages<{
     venda_doc: string | null;
     cod_cliente: string | null;
@@ -569,3 +569,13 @@ export function useExtratoClientes(from: string, to: string) {
 }
 
 
+
+/** Todas as vendas a prazo distintas por venda_doc (cache compartilhado). */
+export function useVendasPrazoTodas() {
+  return useQuery({
+    queryKey: ["vendas-prazo-agg-all"],
+    queryFn: () => fetchVendasPrazoAgg(),
+    enabled: supabaseConfigured,
+    staleTime: 300_000,
+  });
+}

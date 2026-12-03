@@ -2,6 +2,7 @@ import { createFileRoute, Link, Outlet, useNavigate, useRouterState } from "@tan
 import { useEffect } from "react";
 import {
   LayoutDashboard,
+  BarChart3,
   ShoppingCart,
   Package,
   Boxes,
@@ -20,6 +21,7 @@ export const Route = createFileRoute("/_authenticated")({
 
 const NAV = [
   { to: "/dashboard", label: "Visão geral", icon: LayoutDashboard },
+  { to: "/gerencial", label: "Gerencial", icon: BarChart3 },
   { to: "/vendas", label: "Vendas", icon: ShoppingCart },
   { to: "/compras", label: "Compras", icon: Package },
   { to: "/produtos", label: "Produtos", icon: Boxes },
