@@ -32,6 +32,7 @@ export type Database = {
           valor_total: number | null
           valor_unitario: number | null
         }
+        ComputedFields: never
         Insert: {
           classe_cod?: string | null
           classe_nome?: string | null
@@ -93,6 +94,7 @@ export type Database = {
           vlr_total_compras: number | null
           vlr_total_vendas: number | null
         }
+        ComputedFields: never
         Insert: {
           classe_cod?: string | null
           classe_nome?: string | null
@@ -150,6 +152,7 @@ export type Database = {
           valor_pago: number | null
           valor_recebido: number | null
         }
+        ComputedFields: never
         Insert: {
           conta?: string | null
           created_at?: string
@@ -199,6 +202,7 @@ export type Database = {
           nome_cliente: string | null
           saldo_devedor: number | null
         }
+        ComputedFields: never
         Insert: {
           cod_cliente?: string | null
           created_at?: string
@@ -244,6 +248,7 @@ export type Database = {
           tipo: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           apelido?: string | null
           ativo?: boolean
@@ -293,6 +298,7 @@ export type Database = {
           valor_liquidado: number | null
           valor_original: number | null
         }
+        ComputedFields: never
         Insert: {
           cod_cliente?: string | null
           conta?: string | null
@@ -351,6 +357,7 @@ export type Database = {
           updated_at: string
           valor: number
         }
+        ComputedFields: never
         Insert: {
           codigo_id: string
           created_at?: string
@@ -390,6 +397,7 @@ export type Database = {
           id: string
           nome: string
         }
+        ComputedFields: never
         Insert: {
           cnpj?: string | null
           created_at?: string
@@ -414,6 +422,7 @@ export type Database = {
           info_adicional: string | null
           valor: number | null
         }
+        ComputedFields: never
         Insert: {
           categoria?: string | null
           created_at?: string
@@ -462,6 +471,7 @@ export type Database = {
           updated_at: string
           valor: number
         }
+        ComputedFields: never
         Insert: {
           codigo_id?: string | null
           conta_id: string
@@ -530,6 +540,7 @@ export type Database = {
           status: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           ano: number
           ativo?: boolean
@@ -569,6 +580,7 @@ export type Database = {
           tipo: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           ativo?: boolean
           codigo: string
@@ -609,6 +621,7 @@ export type Database = {
           tipo_transacao: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           ativo?: boolean
           codigo_id: string
@@ -668,6 +681,7 @@ export type Database = {
           valor_liquido: number | null
           venda_doc: string | null
         }
+        ComputedFields: never
         Insert: {
           cod_cliente?: string | null
           coi?: string | null
@@ -717,6 +731,7 @@ export type Database = {
           id: number
           valor_vendido: number | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           data: string
@@ -755,6 +770,7 @@ export type Database = {
           total_produtos: number | null
           total_venda: number | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           data: string
@@ -797,6 +813,7 @@ export type Database = {
           produto: string | null
           total_vendido: number | null
         }
+        ComputedFields: never
         Insert: {
           codigo_produto?: string | null
           created_at?: string
@@ -839,6 +856,7 @@ export type Database = {
           saldo_acumulado: number | null
           saldo_dia: number | null
         }
+        ComputedFields: never
         Relationships: [
           {
             foreignKeyName: "compras_vendas_classe_empresa_id_fkey"
@@ -858,6 +876,7 @@ export type Database = {
           saldo_acumulado: number | null
           ultima_data: string | null
         }
+        ComputedFields: never
         Relationships: [
           {
             foreignKeyName: "compras_vendas_classe_empresa_id_fkey"
